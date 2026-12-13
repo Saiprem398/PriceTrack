@@ -1,3 +1,4 @@
+
 import Product from "../models/Product.js"
 import PriceHistory from "../models/PriceHistory.js"
 
@@ -43,35 +44,12 @@ const addProduct = async (req, res) => {
 
 const getProducts = async (req, res) => {
     try {
-        const search = req.query.search || ""
-        const store = req.query.store || ""
-        const page = Number(req.query.page) || 1
-        const limit = Number(req.query.limit) || 10
-        const skip = (page - 1) * limit
-
-        const filter = {
+        const products = await Product.find({
             user: req.user._id
-        }
-
-        if (search) {
-            filter.name = { $regex: search, $options: "i" }
-        }
-
-        if (store) {
-            filter.store = { $regex: store, $options: "i" }
-        }
-
-        const products = await Product.find(filter)
-            .sort({ createdAt: -1 })
-            .skip(skip)
-            .limit(limit)
-
-        const totalProducts = await Product.countDocuments(filter)
+        })
 
         res.status(200).json({
-            page,
-            totalPages: Math.ceil(totalProducts / limit),
-            totalProducts,
+            totalProducts: products.length,
             products
         })
     } catch (error) {
@@ -172,16 +150,35 @@ const updatePrice = async (req, res) => {
             })
         }
 
-        product.price = Number(price)
-        await product.save()
+        const oldPrice = product.price
+        const newPrice = Number(price)
 
-        await PriceHistory.create({
-            product: product._id,
-            price: Number(price)
-        })
+        let status = "No change"
+
+        if (newPrice > oldPrice) {
+            status = "Price increased"
+        } else if (newPrice < oldPrice) {
+            status = "Price decreased"
+        }
+
+        const difference = Math.abs(newPrice - oldPrice)
+
+        if (newPrice !== oldPrice) {
+            product.price = newPrice
+            await product.save()
+
+            await PriceHistory.create({
+                product: product._id,
+                price: newPrice
+            })
+        }
 
         res.status(200).json({
             message: "Price updated successfully",
+            oldPrice,
+            newPrice,
+            difference,
+            status,
             product
         })
     } catch (error) {
@@ -208,24 +205,19 @@ const getPriceHistory = async (req, res) => {
             product: product._id
         }).sort({ createdAt: 1 })
 
-        let lowestPrice = product.price
-        let highestPrice = product.price
+        const lowestPrice = await PriceHistory.findOne({
+            product: product._id
+        }).sort({ price: 1 })
 
-        for (let i = 0; i < history.length; i++) {
-            if (history[i].price < lowestPrice) {
-                lowestPrice = history[i].price
-            }
-
-            if (history[i].price > highestPrice) {
-                highestPrice = history[i].price
-            }
-        }
+        const highestPrice = await PriceHistory.findOne({
+            product: product._id
+        }).sort({ price: -1 })
 
         res.status(200).json({
             product: product.name,
             currentPrice: product.price,
-            lowestPrice,
-            highestPrice,
+            lowestPrice: lowestPrice ? lowestPrice.price : product.price,
+            highestPrice: highestPrice ? highestPrice.price : product.price,
             history
         })
     } catch (error) {
