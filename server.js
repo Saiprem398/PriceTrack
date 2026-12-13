@@ -16,8 +16,8 @@ app.get("/", (req, res) => {
     res.send("PriceTrack API is running")
 })
 
-app.use("/api/users", userRoutes)
-app.use("/api/products", productRoutes)
+app.use("/users", userRoutes)
+app.use("/products", productRoutes)
 
 const PORT = process.env.PORT || 5000
 
